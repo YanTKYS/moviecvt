@@ -14,7 +14,7 @@
 #     本文テキスト（複数行可）
 #
 # Node 20 非推奨警告への対応:
-#   GitHub 公式 actions の最新 @v4 パッチ版は Node 22 対応済み。
+#   GitHub 公式 actions は Node 24 対応版（checkout v7 / setup-dotnet v6）へ更新済み。
 #   リリース作成には gh CLI を使用することで Node 依存を排除。
 
 name: Release Build
@@ -42,7 +42,9 @@ jobs:
       # 1. ソース取得
       # ────────────────────────────────────────────────
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # 以降 git push を行わず、gh CLI は GITHUB_TOKEN を使うため
 
       # ────────────────────────────────────────────────
       # 2. リリースノートのパース
@@ -53,8 +55,10 @@ jobs:
       - name: Parse release notes
         id: notes
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          $tag     = '${{ inputs.tag }}'
+          $tag     = $env:RELEASE_TAG
           $content = Get-Content docs/release-note.md -Raw
           $pattern = "(?s)##\s+$([regex]::Escape($tag))\s*\r?\n###\s+Title\s*\r?\n(?<title>.*?)\r?\n\r?\n###\s+Note\s*\r?\n(?<note>.*?)(\r?\n##\s+v|$)"
           $m = [regex]::Match($content, $pattern)
@@ -72,7 +76,7 @@ jobs:
       # 3. ビルド環境セットアップ
       # ────────────────────────────────────────────────
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
@@ -108,8 +112,10 @@ jobs:
       - name: Create release ZIP
         id: zip
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          $tag    = '${{ inputs.tag }}'
+          $tag    = $env:RELEASE_TAG
           $root   = 'release_pkg/MovieConverter'
           $zipOut = "MovieConverter_${tag}_win-x64.zip"
 
@@ -149,12 +155,16 @@ jobs:
       - name: Create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TITLE: ${{ steps.notes.outputs.title }}
+          TARGET_REF: ${{ github.ref_name }}
+          ZIP_NAME: ${{ steps.zip.outputs.zip_name }}
         shell: bash
         run: |
           # 同タグのリリース・タグが既存の場合は削除してから再作成
-          gh release delete "${{ inputs.tag }}" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "${{ inputs.tag }}" \
-            --title "${{ steps.notes.outputs.title }}" \
+          gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$RELEASE_TAG" \
+            --title "$RELEASE_TITLE" \
             --notes-file release_body.md \
-            --target "${{ github.ref_name }}" \
-            "${{ steps.zip.outputs.zip_name }}"
+            --target "$TARGET_REF" \
+            "$ZIP_NAME"
