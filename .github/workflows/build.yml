@@ -1,7 +1,7 @@
 # CI ビルド — main ブランチへの PR マージ後に自動実行
 #
 # Node 20 非推奨警告への対応:
-#   GitHub 公式 actions の最新 @v4 パッチ版は Node 22 対応済み。
+#   GitHub 公式 actions は Node 24 対応版（checkout v7 / setup-dotnet v6）へ更新済み。
 #   サードパーティ actions は使用せず gh CLI で代替することで Node 依存を最小化。
 
 name: CI Build
@@ -10,6 +10,9 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read    # checkout のみ。書き込み権限は不要
 
 jobs:
   build:
@@ -20,10 +23,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
